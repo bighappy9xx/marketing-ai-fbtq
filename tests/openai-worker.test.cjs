@@ -42,7 +42,13 @@ test('cross-project tokens, disabled users, blocked profiles and non-manager set
   const wrong=Buffer.from(JSON.stringify({...employee.claims,aud:'other-project'})).toString('base64url');assert.equal((await employee.request('askAssistantOpenai',{question:'x'},{headers:{Authorization:'Bearer h.'+wrong+'.s'}})).status,401);
 });
 test('connection test actually calls the selected model; secret and provider failures fail closed',async t=>{
-  const valid=await fixture(t);assert.deepEqual((await (await valid.request('checkOpenAIConnection')).json()).data,{connected:true,model:'project-model'});assert.equal(valid.calls,1);
+  const valid=await fixture(t);
+  const responseData=(await (await valid.request('checkOpenAIConnection')).json()).data;
+  assert.equal(responseData.connected,true);
+  assert.equal(responseData.model,'project-model');
+  assert.equal(responseData.policies.check.maxTokens,64);
+  assert.equal(JSON.parse(valid.allCalls.find(call=>call.url.endsWith('/responses')).options.body).model,'project-model');
+  assert.equal(valid.calls,1);
   const missing=await fixture(t,{key:''});assert.equal((await missing.request('checkOpenAIConnection')).status,412);assert.equal(missing.calls,0);
   const invalid=await fixture(t,{providerStatus:401}),response=await invalid.request('checkOpenAIConnection');assert.equal(response.status,412);assert.ok(!(await response.text()).includes('server-openai-secret'));
 });

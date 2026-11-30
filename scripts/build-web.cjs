@@ -88,7 +88,9 @@ async function build(){
   await fs.rm(output,{recursive:true,force:true});
   try{
     for(const [file,target] of pages){
-      const html=await fs.readFile(path.join(root,file),'utf8');
+      const source=await fs.readFile(path.join(root,file),'utf8');
+      // The source site can publish directly, while the build always includes a dedicated workspace.
+      const html=file==='home.html'?source.replace(/href="index\.html(?=[#?"])/g,'href="workspace.html'):source;
       checkPublicText(file,html);
       const links=html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=["']([^"']+)["']/g);
       for(const [,link] of links){

@@ -62,6 +62,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE_PATH||'playwright'),root=
   for(const width of [1024,768,390]){await page.setViewportSize({width,height:900});await page.waitForTimeout(150);assert.deepEqual(await bounds(),{overflow:false,layoutOverflow:false,inside:true});}
   assert.equal(await rows().filter({visible:true}).count(),5);
   await page.screenshot({path:'/private/tmp/fbtq-inbox-mobile.png'});
+  await page.setViewportSize({width:1440,height:900});
   await page.locator('.messenger-exit-expanded').click();assert.ok(await page.locator('body').evaluate(el=>!el.classList.contains('inbox-immersive')));
   await page.locator('#inboxExpand').click();await page.evaluate(()=>window.__inboxQA.navigate('overview'));await page.waitForFunction(()=>!document.body.classList.contains('inbox-immersive'));
   await page.evaluate(()=>window.__inboxQA.navigate('inbox'));await page.locator('.chatbot-search').fill('Ngọc');await page.evaluate(()=>{window.__inboxQA.state.user={uid:'other'};window.__inboxQA.renderInbox();});assert.equal(await page.locator('.chatbot-search').inputValue(),'');

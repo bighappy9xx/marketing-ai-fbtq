@@ -457,7 +457,7 @@ chatScrollLatest.onclick=()=>{
 function renderInbox(){state.inboxSoundRefresh?.();messengerPush.refresh();
  const threads=(state.filterInboxThreads?state.filterInboxThreads(state.inboxThreads):state.inboxThreads.slice().sort((a,b)=>chatTime(b.receivedAt)-chatTime(a.receivedAt))),list=$('.inbox-list');if(!list)return;
  state.renderMobileInbox?.();
- const active=state.inboxThreads.find(t=>t.id===state.activeThread?.id)||threads[0];
+ const active=threads.length?state.inboxThreads.find(t=>t.id===state.activeThread?.id)||threads[0]:null;
  const empty=list.querySelector('.inbox-empty');if(empty){empty.hidden=threads.length>0;empty.textContent=state.inboxLoadError||(state.inboxThreads.length?'Không có hội thoại khớp bộ lọc.':'Chưa có hội thoại.');}
  $$('.conversation',list).forEach(el=>el.remove());const header=$('.chat-header');$('#replyInput').disabled=$('#sendReply').disabled=!active;
  if(!active){state.renderThreadTools?.(null);const color=header.querySelector('[data-thread-color]');if(color)color.hidden=true;state.activeThread=null;state.activeMessage=null;$('#replyInput').value='';state.chatbotDetails?.();messengerImages?.render();$('.avatar',header).outerHTML=messengerAvatar(null);$('div:nth-child(2) b',header).textContent=state.inboxThreads.length?'Không có hội thoại phù hợp':'Chưa có hội thoại';$('div:nth-child(2) small',header).textContent=state.inboxThreads.length?'Thử thay đổi hoặc xóa bộ lọc':(state.pages.length?'Fanpage đã kết nối · nhận tin qua webhook':'Kết nối Fanpage để bắt đầu');$('#chatBody').innerHTML='<div class="result-empty"><h3>'+ (state.inboxThreads.length?'Không có hội thoại khớp bộ lọc':'Chưa có tin nhắn')+'</h3><p>'+ (state.pages.length?'Hộp thư nhận tin mới trực tiếp qua webhook Meta. Mở Kết nối & đồng bộ để kiểm tra trạng thái webhook hoặc tải lịch sử.':'Kết nối Fanpage rồi kiểm tra webhook để nhận tin.')+'</p></div>';updateChatScrollLatest();return;}
@@ -467,7 +467,7 @@ function renderInbox(){state.inboxSoundRefresh?.();messengerPush.refresh();
 function selectThread(thread,{openedByUser=false}={}){
  if(openedByUser)state.openMobileInboxThread?.();
  const chat=chatHistory,changed=state.activeThread?.id!==thread.id,oldHeight=chat.scrollHeight,oldTop=chat.scrollTop,oldFirst=chat.dataset.firstMessage;
- followChatEnd=changed||openedByUser||followChatEnd;
+ followChatEnd=changed||openedByUser||(chat.clientHeight?atChatEnd():followChatEnd);
  if(changed)$('#replyInput').value='';state.activeThread=thread;$$('.conversation').forEach(el=>el.classList.toggle('selected',el.dataset.threadId===thread.id));
  const name=thread.senderName||`Khách ${String(thread.senderId||'').slice(-4)}`,header=$('.chat-header');$('.avatar',header).outerHTML=messengerAvatar(thread);$('div:nth-child(2) b',header).textContent=name;$('div:nth-child(2) small',header).textContent=`Messenger · ${thread.pageName||'Fanpage'}`;let color=header.querySelector('[data-thread-color]');if(!color){color=document.createElement('select');color.dataset.threadColor='';color.setAttribute('aria-label','Đánh dấu màu hội thoại');color.innerHTML=[['','Không đánh dấu'],['red','🔴 Đỏ'],['orange','🟠 Cam'],['yellow','🟡 Vàng'],['green','🟢 Xanh lá'],['blue','🔵 Xanh dương'],['purple','🟣 Tím']].map(([id,label])=>`<option value="${id}">${label}</option>`).join('');header.append(color);}state.renderThreadTools?.(thread);color.hidden=false;color.value=thread.tagColor||'';color.onchange=async()=>{const uid=state.user?.uid,old=thread.tagColor||'',value=color.value;try{await callFunction('setMessengerThreadColor',{pageId:thread.pageId,threadId:thread.id,color:value});if(state.user?.uid===uid){thread.tagColor=value;const original=state.inboxThreads.find(t=>t.id===thread.id);if(original)original.tagColor=value;const row=$$('[data-thread-id]').find(el=>el.dataset.threadId===thread.id);if(row)row.dataset.tagColor=value;renderInbox();}}catch(e){if(state.user?.uid===uid){if(state.activeThread?.id===thread.id)color.value=old;showToast(e.message,'error');}}};
  const history=state.messages.filter(m=>m.conversationId===thread.conversationId).sort((a,b)=>chatTime(a.createdAt)-chatTime(b.createdAt)),latestIncoming=[...history].reverse().find(m=>m.direction==='incoming');state.activeMessage=latestIncoming?.message||thread.message;
@@ -977,7 +977,7 @@ $('#workAwardMonth')?.addEventListener('change',loadWorkAwards);$('#refreshWorkA
 
 // Reports, requests and invoice generation.
 function reportDateLabel(value){const key=String(value||'');const match=/^(\d{4})-(\d{2})-(\d{2})$/.exec(key);return match?new Date(Number(match[1]),Number(match[2])-1,Number(match[3])).toLocaleDateString('vi-VN'):'—'}
-function renderDailyReportComparison(reports){
+function renderDailyReportComparison(reports=state.dailyReports){
   const root=$('#dailyReportComparison');if(!root||!state.user)return;
   const dateA=$('#dailyCompareA').value,dateB=$('#dailyCompareB').value,uid=isManager()?($('#dailyHistoryUserFilter').value||'all'):state.user.uid;
   const result=compareDailyReports(reports,{dateA,dateB,uid});
