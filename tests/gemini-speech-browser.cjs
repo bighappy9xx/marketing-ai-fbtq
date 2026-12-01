@@ -12,8 +12,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE_PATH||'playwright'),root=
  });
  await page.goto('https://fbtq.test/');await page.waitForFunction(()=>window.__speechQA);
  await page.evaluate(()=>{const q=window.__speechQA;q.state.user={uid:'speech-qa'};q.state.role='director';window.__speechCalls=[];window.__openaiCalls=[];
+  const assertSpeechCallable=name=>{if(name!=='synthesizeFreeSpeech')throw Error('Unexpected callable '+name);};
   q.state.firebase={funcMod:{httpsCallable:(_,name)=>async params=>{
-   if(name!=='synthesizeFreeSpeech'){window.__openaiCalls.push(name);return {data:{content:'Bài viết do OpenAI tạo.'}};}
+   if(name==='personalReplyScripts')return {data:{scripts:[]}};
+   if(name==='generateContentOpenAI'){window.__openaiCalls.push(name);return {data:{content:'Bài viết do OpenAI tạo.'}};}
+   assertSpeechCallable(name);
    window.__speechCalls.push({params});if(window.__hold)await new Promise(resolve=>window.__release=resolve);if(window.__fail)throw Object.assign(Error(typeof window.__fail==='string'?window.__fail:'Gemini quota 429'),window.__code?{code:window.__code}:{});
    const b=new Uint8Array(48);b.set([... 'RIFF'].map(x=>x.charCodeAt(0)));b.set([... 'WAVE'].map(x=>x.charCodeAt(0)),8);return {data:{audioContent:btoa(String.fromCharCode(...b)),mimeType:'audio/wav',sourceProject:'gen-lang-client-0906214986'}};
   }}};

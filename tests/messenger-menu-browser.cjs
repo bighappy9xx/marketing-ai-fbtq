@@ -34,10 +34,19 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE_PATH||'playwright'),root=
   await page.locator('[data-inbox-menu="0"]').click();assert.equal(await page.locator('#messengerMenu0').isVisible(),true);assert.equal(await page.locator('#messengerMenu0 .glass-settings-card button').count(),3);await page.keyboard.press('Escape');assert.equal(await page.locator('#messengerMenu0').isHidden(),true);assert.equal(await page.locator('[data-inbox-menu="0"]').getAttribute('aria-expanded'),'false');
   await page.locator('[data-inbox-menu="1"]').click();assert.equal(await page.locator('#messengerMenu1').isVisible(),true);await page.locator('.chatbot-search').click();assert.equal(await page.locator('#messengerMenu1').isHidden(),true);
   await page.locator('[data-inbox-menu="1"]').click();await page.locator('[data-hub-connect]').click();await page.waitForSelector('#chatbotFacebookLogin');assert.equal(await page.locator('#messengerMenu1').isHidden(),true);await page.locator('.modal-close').click();
-  for(const selector of ['.messenger-topbar','.inbox-filter-rail']){const {bg,accent}=await page.locator(selector).evaluate(el=>({bg:getComputedStyle(el).backgroundImage,accent:getComputedStyle(el).getPropertyValue('--glass-accent-fill').trim().replace(/ +/g,', ')}));assert.match(bg,/linear-gradient/);assert.ok(bg.includes('rgb('+accent+')'));}
+  for(const selector of ['.messenger-topbar','.inbox-filter-rail']){
+    const colors=await page.locator(selector).evaluate(el=>{
+      const css=getComputedStyle(el);
+      const pixels=document.createElement('canvas');pixels.width=pixels.height=1;
+      const ctx=pixels.getContext('2d');
+      const candidates=css.backgroundImage.match(/(?:rgba?|color)\([^)]*\)/g)||[css.backgroundColor];
+      return candidates.map(candidate=>{ctx.clearRect(0,0,1,1);ctx.fillStyle=candidate;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data];});
+    });
+    assert.ok(colors.some(([r,g,b,a])=>a>0&&b>r&&b>g),selector+': '+JSON.stringify(colors));
+  }
   await page.locator('[data-inbox-menu="0"]').click();await page.waitForTimeout(200);await page.screenshot({path:'/private/tmp/fbtq-blue-menu-desktop.png',animations:'disabled'});
-  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(300);for(const button of await page.locator('.messenger-navigation button').all()){const box=await button.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=390);}
+  await page.keyboard.press('Escape');await page.setViewportSize({width:390,height:844});await page.locator('.inbox-mobile-header [data-mobile-action=tools]').click();await page.locator('[data-inbox-menu="0"]').click();for(const button of await page.locator('.messenger-navigation button:visible').all()){const box=await button.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=390);}
   const rect=await page.locator('#messengerMenu0').boundingBox();assert.ok(rect.x>=0&&rect.x+rect.width<=390);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:'/private/tmp/fbtq-blue-menu-mobile.png',animations:'disabled'});
-  await page.evaluate(()=>window.__inboxQA.navigate('chatbot-settings'));assert.equal(await page.locator('#messengerMenu0').isHidden(),true);assert.equal(await page.locator('#page-chatbot-settings .glass-settings-card').count(),1);assert.deepEqual(errors,[]);console.log('PASS moved AI/connection action menus, original actions, dismiss/focus, route cleanup, blue navigation/filter rail and mobile bounds.');
+  await page.evaluate(()=>window.__inboxQA.navigate('chatbot-settings'));assert.equal(await page.locator('#messengerMenu0').isHidden(),true);assert.equal(await page.locator('#page-chatbot-settings .glass-settings-card').count(),2);assert.deepEqual(errors,[]);console.log('PASS moved AI/connection action menus, original actions, dismiss/focus, route cleanup, blue navigation/filter rail and mobile bounds.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

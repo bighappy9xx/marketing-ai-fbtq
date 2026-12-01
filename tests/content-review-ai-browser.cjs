@@ -30,7 +30,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE_PATH||'playwright'),root=
     await page.evaluate(()=>{const qa=window.__reviewQA;qa.state.user={uid:'qa',name:'Quản lý QA'};qa.state.role='director';qa.state.firebase=qa.firebase;document.querySelector('#authScreen').classList.add('hidden');document.querySelector('#app').classList.remove('hidden');qa.navigate('content-review');});
     assert.equal(await page.evaluate(async()=>{localStorage.setItem('fbtq_assistant_provider','gemini');return window.__reviewQA.generateFbtqAssistantReply('Xin chào');}),'Trợ lý đang dùng Firebase AI Logic.');
     const input=page.locator('#contentReviewText'),panel=page.locator('.content-review-form-fields > .review-ai-panel');
-    const submitForm=async()=>{await page.locator('#contentReviewForm button[type=submit]').click();await page.locator('#assistantActionApproval [data-action-approve]').click();await page.waitForFunction(()=>!document.querySelector('#contentReviewForm button[type=submit]').disabled);};
+    const submitForm=async()=>{await page.locator('#contentReviewForm').evaluate(form=>form.requestSubmit(form.querySelector('button[type=submit]')));await page.locator('#assistantActionApproval [data-action-approve]').click();await page.waitForFunction(()=>!document.querySelector('#contentReviewForm button[type=submit]').disabled);};
     await input.fill('Sản phẫm cam kết khỏi.');await panel.locator('[data-ai-check]').click();
     await page.waitForFunction(()=>document.querySelector('.content-review-form-fields [data-ai-status]').textContent.includes('Đang chặn'));
     assert.equal(await panel.locator('mark').count(),2);
