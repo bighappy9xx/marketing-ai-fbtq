@@ -10,6 +10,15 @@ service firebase.storage {
     function manager() {
       return profile().role in ['director', 'branch_manager', 'department_manager'];
     }
+    match /studioPrivate/{ownerUid}/{kind}/{objectId} {
+      allow read: if active() && request.auth.uid == ownerUid;
+      allow create: if active() && request.auth.uid == ownerUid
+        && objectId.matches('^[a-f0-9-]{36}$') && request.resource.size > 0
+        && ((kind == 'media' && request.resource.size <= 8589934592
+             && request.resource.contentType == 'application/octet-stream')
+          || (kind == 'manifests' && request.resource.size <= 16777216
+             && request.resource.contentType == 'application/json'));
+    }
     match /studioFinals/{ownerUid}/{reviewId}/{fileName} {
       allow read: if active() && (request.auth.uid == ownerUid || manager()
         && firestore.get(/databases/(default)/documents/workspaces/fbtq/contentReviews/$(reviewId)).data.createdBy == ownerUid);

@@ -9,7 +9,7 @@ export function safeChatMessages(rows){
 export function createAssistantHistory({getUser,getFirebase,onRestore,onStatus,storage=localStorage}){
   let uid='',messages=[],lastDoc=null,more=false,epoch=0,writing=false;
   const cacheKey=()=>`fbtq_assistant_chat_v2_${uid}`;
-  function cache(){try{storage.setItem(cacheKey(),JSON.stringify(messages.slice(-200)));}catch{onStatus?.('Lịch sử trên máy đã đầy; kiểm tra đồng bộ Firebase.');}}
+  function cache(){try{const pending=messages.filter(message=>message.pending),recent=messages.filter(message=>!message.pending).slice(-200);storage.setItem(cacheKey(),JSON.stringify([...recent,...pending]));}catch{onStatus?.('Lịch sử trên máy đã đầy; kiểm tra đồng bộ Firebase.');}}
   async function flush(){
     const f=getFirebase();if(writing||!uid||!f?.storeMod?.setDoc)return;
     writing=true;const run=epoch,owner=uid;let completed=false;

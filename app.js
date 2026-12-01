@@ -1,3 +1,4 @@
+import {createStudioCloud} from './studio-cloud.js?v=20261201-firebase';
 import {initMessengerPush} from './messenger-push-ui.js?v=20261119-desktop-banners';
 import {initWorkspaceAppearance} from './workspace-appearance.js?v=20261121-enterprise';
 import {fanpageColor} from './inbox-notifications.js?v=20261119-desktop-banners';
@@ -15,10 +16,10 @@ import {analyzeStudioHighlights} from './studio-highlights-ai.js?v=20261112-wide
 import {initContentReviewAI,companyIssues} from './content-review-ai.js?v=20261117-precise-review';
 import {createFirebaseContentReview,generateFirebaseAssistant} from './firebase-ai-text.js?v=20261117-precise-review';
 import {createFinalReviewBridge,finalAttachment} from './studio-final-review.js?v=20261110-export-flows';
-import { initCreativeStudio } from './creative-studio.js?v=20261201-design-png';
+import { initCreativeStudio } from './creative-studio.js?v=20261201-firebase';
 import { loadIndependentCollections } from './cloud-load.js?v=20261108-user-fix';
 import { initChatbotWorkspace } from './chatbot-ui.js?v=20261130-broadcast-utility';
-import { vnToday, compareDailyReports, createAssistantHistory, initActionApproval } from './assistant-session.js?v=20261125-overview';
+import { vnToday, compareDailyReports, createAssistantHistory, initActionApproval } from './assistant-session.js?v=20261201-firebase';
 import { initOverviewHub } from './overview-hub.js?v=20261125-overview';
 import { initDailyAnnouncements } from './daily-announcements.js?v=20261125-desktop';
 import { readDailyCsv } from './daily-csv.js?v=20261108-assistant-import';
@@ -1323,6 +1324,7 @@ function restoreAssistantHistory(messages,more){
 }
 assistantHistory=createAssistantHistory({getUser:()=>state.user,getFirebase:()=>state.firebase,onRestore:restoreAssistantHistory,onStatus:text=>{$$('[data-assistant-history-status]').forEach(el=>el.textContent=text);}});
 actionApproval=initActionApproval({getUser:()=>state.user,esc,onLog:text=>appendFbtqAssistantMessage('assistant',text),onError:message=>showToast(message,'error')});
+window.addEventListener('online',()=>assistantHistory.sync());
 $$('[data-assistant-history-older]').forEach(button=>button.addEventListener('click',()=>assistantHistory.loadOlder()));
 $('#assistantExpandWorkspace')?.addEventListener('click',()=>{setFbtqAssistantWindow(false);navigate('assistant');});
 $('#fbtqAssistantExpand')?.addEventListener('click',()=>{const panel=$('#fbtqAssistantWindow'),expanded=panel.classList.toggle('is-expanded');$('#fbtqAssistantExpand').setAttribute('aria-expanded',String(expanded));});
@@ -1333,7 +1335,7 @@ function refreshDailyBoundary(){const day=vnToday();if(day===lastDailyBoundary)r
 setInterval(refreshDailyBoundary,60000);window.addEventListener('focus',refreshDailyBoundary);
 
 reviewBridge=createFinalReviewBridge({state,navigate,toast:showToast,onPreviewChanged:()=>updateContentReviewInput()});
-const creativeStudio=initCreativeStudio({state,showToast,aiCall:(name,data)=>{const session={getFirebase:requireFirebaseAI,getUserId:()=>state.user?.uid||null};if(name==='analyzeStudioHighlights')return $('#defaultModel').value==='openai'?analyzeOpenAIHighlights({...data,call:callFunction,getUserId:session.getUserId}):analyzeStudioHighlights({...data,...session});if(['transcribeStudioAudio','getStudioAISetup','generateStudioImage'].includes(name))return $('#defaultModel').value==='openai'||name==='generateStudioImage'?callFunction(name,data):name==='getStudioAISetup'?checkFirebaseGemini(session):transcribeFirebaseAudio({...data,...session});throw Error('Chức năng Studio AI chưa hỗ trợ.');},onFinal:artifact=>reviewBridge.stage(artifact)});
+const creativeStudio=initCreativeStudio({state,showToast,cloud:validConfig(savedFirebase)?createStudioCloud(()=>state.firebase):null,aiCall:(name,data)=>{const session={getFirebase:requireFirebaseAI,getUserId:()=>state.user?.uid||null};if(name==='analyzeStudioHighlights')return $('#defaultModel').value==='openai'?analyzeOpenAIHighlights({...data,call:callFunction,getUserId:session.getUserId}):analyzeStudioHighlights({...data,...session});if(['transcribeStudioAudio','getStudioAISetup','generateStudioImage'].includes(name))return $('#defaultModel').value==='openai'||name==='generateStudioImage'?callFunction(name,data):name==='getStudioAISetup'?checkFirebaseGemini(session):transcribeFirebaseAudio({...data,...session});throw Error('Chức năng Studio AI chưa hỗ trợ.');},onFinal:artifact=>reviewBridge.stage(artifact)});
 messengerImages=initMessengerImages({state,callFunction,selectThread,sendText:sendChatReply,showToast});state.applyMessengerScript=async script=>{const input=$('#replyInput');input.value=script.text||'';await messengerImages.applyScript(script);input.focus();};
 const messengerPush=initMessengerPush({state,callFunction,showToast});
 state.inboxNotifyBackground=messengerPush.notifyBackground;

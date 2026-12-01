@@ -67,6 +67,26 @@ service cloud.firestore {
       allow delete: if director();
     }
 
+    match /users/{uid}/studioProjects/{projectId} {
+      function validStudioProject() {
+        let d = request.resource.data;
+        return projectId.matches('^[A-Za-z0-9_-]{1,100}$')
+          && d.keys().hasAll(['name','kind','revision','manifestSize','updatedAt','committedAt'])
+          && d.keys().hasOnly(['name','kind','revision','manifestSize','updatedAt','committedAt'])
+          && d.name is string && d.name.size() > 0 && d.name.size() <= 160
+          && d.kind in ['image','video','asset']
+          && d.revision is string && d.revision.matches('^[a-f0-9-]{36}$')
+          && d.manifestSize is int && d.manifestSize > 0 && d.manifestSize <= 16777216
+          && d.updatedAt is string && d.updatedAt.size() == 24
+          && d.committedAt == request.time;
+      }
+      allow read: if self(uid) && approvedMember();
+      allow create: if self(uid) && approvedMember() && validStudioProject();
+      allow update: if self(uid) && approvedMember() && validStudioProject()
+        && request.resource.data.kind == resource.data.kind
+        && request.resource.data.revision != resource.data.revision;
+    }
+
     match /users/{uid}/globalDirectory/{id} {
       function validEntry() {
         let data = request.resource.data;
