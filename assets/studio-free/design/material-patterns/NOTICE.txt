@@ -1,0 +1,5 @@
+Material Icon Patterns by Jon Lehman
+Source: https://github.com/jon-lehman/material-icon-patterns
+Revision: a6cbbbf2dac6aeb7803eb690b1bc710537858d62
+The upstream README credits Material Design Icons.
+Upstream icon license: https://github.com/Templarian/MaterialDesign/blob/master/LICENSE

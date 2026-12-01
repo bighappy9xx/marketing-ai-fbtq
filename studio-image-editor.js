@@ -1,15 +1,17 @@
+import {designAssets,designSources,designAssetUrl,designLicenseUrl,designOriginalUrl} from './studio-design-catalog.js?v=20261201-design-png';
 import {HERBAL_TEMPLATES,BOTANICAL_ELEMENTS} from './studio-free-catalog.js?v=20261109-free-resources';
 import {STUDIO_FONT_FAMILIES} from './studio-fonts.js?v=20261109-free-resources';
 import {botanicalPath} from './studio-botanical-render.js?v=20261109-free-resources';
 import {imageAdjustments, layerBlendModes, layerStyleDefaults, layerStyles, strokePositions} from './studio-layer-styles.js?v=20261201-psd';
 const botanicalThumbs=new Map();
 function botanicalThumb(id){if(!botanicalThumbs.has(id)){const c=document.createElement('canvas');c.width=120;c.height=100;const ctx=c.getContext('2d');ctx.translate(60,50);botanicalPath(ctx,id,90,75,'#739567');botanicalThumbs.set(id,c.toDataURL('image/png'));}return botanicalThumbs.get(id);}
-import {editorIcon} from './studio-editor-chrome.js?v=20261110-merge-fix';
+import {editorIcon} from './studio-editor-chrome.js?v=20261201-design-png';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export function initImageEditor(root,{getState,change,add,background,replaceImage,moveLayer,changeGroup}){
+export function initImageEditor(root,{getState,change,add,background,replaceImage,moveLayer,changeGroup,addDesignAsset}){
  const q=s=>root.querySelector(s),workspace=q('.cs-workspace'),library=q('.cs-library'),stage=q('#csStage');let section='uploads',zoom=100,lastSelection='',lastMode='',search='';
  const icon=(name,label)=>`<span>${editorIcon(name)}</span><small>${label}</small>`;
- const nav=document.createElement('nav');nav.className='ci-nav';nav.setAttribute('aria-label','Danh mục thiết kế');nav.innerHTML=[['templates','grid','Mẫu'],['elements','plus','Thành phần'],['text','text','Văn bản'],['uploads','upload','Tải lên'],['projects','folder','Dự án'],['background','crop','Nền'],['layers','layers','Lớp']].map(([id,i,label])=>`<button type="button" data-ci-section="${id}" aria-label="${label}" title="${label}">${icon(i,label)}</button>`).join('');workspace.prepend(nav);
+ const nav=document.createElement('nav');nav.className='ci-nav';nav.setAttribute('aria-label','Danh mục thiết kế');nav.innerHTML=[['templates','grid','Mẫu'],['elements','plus','Thành phần'],['design','image','Kho PNG'],['text','text','Văn bản'],['uploads','upload','Tải lên'],['projects','folder','Dự án'],['background','crop','Nền'],['layers','layers','Lớp']].map(([id,i,label])=>`<button type="button" data-ci-section="${id}" aria-label="${label}" title="${label}">${icon(i,label)}</button>`).join('');workspace.prepend(nav);
+ let designCategory='all',designSearch='';
  const panel=document.createElement('div');panel.className='ci-panel';library.prepend(panel);
  const toolbar=document.createElement('div');toolbar.className='ci-contextbar';toolbar.setAttribute('aria-label','Công cụ thiết kế');q('.cs-stage-column').prepend(toolbar);
  const quick=document.createElement('div');quick.className='ci-quick';quick.innerHTML='<button type="button" data-ci-action="lock" title="Khoá / mở khoá lớp" aria-label="Khoá / mở khoá lớp">'+editorIcon('panel')+'</button><button type="button" data-ci-action="duplicate" title="Nhân đôi" aria-label="Nhân đôi">'+editorIcon('duplicate')+'</button><button type="button" data-ci-action="delete" title="Xoá" aria-label="Xoá">'+editorIcon('trash')+'</button>';stage.append(quick);
@@ -37,10 +39,39 @@ export function initImageEditor(root,{getState,change,add,background,replaceImag
   if(section==='templates')html='<h3>Mẫu bố cục</h3><p>Thêm bố cục vào thiết kế hiện tại, giữ các lớp để chỉnh tiếp.</p>'+[['poster','Poster','Tiêu đề lớn · nền tối'],['quote','Trích dẫn','Chữ serif · nền sáng'],['social','Bài đăng','Màu nổi bật · hình khối']].map(([id,name,sub])=>`<button type="button" class="ci-template ci-template-${id}" data-ci-template="${id}"><b>${name}</b><small>${sub}</small></button>`).join('');
   if(section==='templates')html+='<h3 class="ci-subheading">Social '+String.fromCodePoint(0x110,0xF4,0x6E,0x67,0x20,0x79)+'</h3><p>FBTQ Free Collection</p>'+HERBAL_TEMPLATES.map(t=>'<button type="button" class="ci-herbal-template" data-ci-template="herbal:'+t.id+'" style="--template-bg:'+t.bg+';--template-color:'+t.color+'"><span class="ci-template-preview"><i></i><b>'+esc(t.tag)+'</b></span><strong>'+esc(t.name)+'</strong><small>'+t.format+' px</small></button>').join('');
   if(section==='projects')html='<h3>Dự án đã lưu</h3><p>Lưu riêng theo tài khoản trên trình duyệt này.</p>'+button('save','Lưu thiết kế',editorIcon('duplicate')+' Lưu thiết kế')+`<div class="ci-project-list">${[...q('#csProjects').options].filter(o=>o.value).map(o=>`<button type="button" data-ci-project="${esc(o.value)}">${editorIcon('layers')}<span>${esc(o.textContent)}</span></button>`).join('')||'<p>Chưa có thiết kế đã lưu.</p>'}</div>`;
+  if(section==='design'){
+   if(panel.querySelector('#ciDesignSearch'))return;
+   html=designPanel();
+  }
   if(section==='layers')html=layerPanel(st);
   if(section==='uploads')html='<h3>Tải lên</h3><p>Mở một file PSD RGB 8 bit để chỉnh riêng từng layer.</p><label class="ci-search-label">Tìm tư liệu<input id="ciSearch" type="search" value="'+esc(search)+'" placeholder="Tìm theo tên tư liệu"></label>';
   if(section==='effects')html=effectsPanel(st.current);
   panel.innerHTML=html;filterLibrary();
+ }
+ const categories=[['all','Tất cả'],['2d','Minh họa 2D'],['poster','Poster'],['banner','Banner']];
+ const normalize=value=>value.toLocaleLowerCase('vi').normalize('NFD').replace(/\p{M}/gu,'').replaceAll('đ','d');
+ function designCards(){
+  const term=normalize(designSearch.trim());
+  const visible=designAssets.filter(item=>(designCategory==='all'||item.category===designCategory)&&
+   normalize(item.name+' '+designSources[item.pack].name+' '+item.sourcePath).includes(term));
+  if(!visible.length)return '<p>Không tìm thấy ảnh phù hợp.</p>';
+  return visible.map(item=>`<article class="ci-design-card">
+   <button type="button" data-ci-design="${esc(item.id)}" aria-label="Chèn ${esc(item.name)}" title="Chèn ${esc(item.name)}">
+    <span class="ci-design-thumb"><img src="${esc(designAssetUrl(item))}" alt="" loading="lazy" decoding="async"></span>
+    <strong>${esc(item.name)}</strong>
+   </button>
+   <a href="${esc(designOriginalUrl(item))}" target="_blank" rel="noopener noreferrer" aria-label="Ảnh gốc trên GitHub · ${esc(item.name)}">Ảnh gốc ↗</a>
+  </article>`).join('');
+ }
+ function designPanel(){
+  const filters=categories.map(([id,label])=>`<button type="button" data-ci-design-filter="${id}" aria-pressed="${designCategory===id}">${label}</button>`).join('');
+  const sources=Object.entries(designSources).map(([key,source])=>`<li><a href="${source.url}" target="_blank" rel="noopener noreferrer">${source.name} ↗</a> · <a href="${designLicenseUrl(key)}" target="_blank" rel="noopener noreferrer">${source.license}</a></li>`).join('');
+  return `<h3>Kho PNG GitHub</h3>
+   <p>Chọn ảnh để chèn thành một layer riêng.</p>
+   <label>Tìm ảnh<input id="ciDesignSearch" type="search" value="${esc(designSearch)}" placeholder="Ví dụ: cây, công nghệ"></label>
+   <div class="ci-design-filters" role="group" aria-label="Loại tài nguyên">${filters}</div>
+   <div class="ci-design-grid" id="ciDesignGrid" aria-live="polite">${designCards()}</div>
+   <details class="ci-design-sources"><summary>Nguồn &amp; giấy phép</summary><ul>${sources}</ul></details>`;
  }
  function layerPanel(st){
   const seen=new Set(), rows=[];
@@ -104,6 +135,17 @@ export function initImageEditor(root,{getState,change,add,background,replaceImag
   if(b.dataset.ciGroup){changeGroup(b.dataset.ciGroup,'collapsed');return;}
   if(b.dataset.ciGroupVisibility){changeGroup(b.dataset.ciGroupVisibility,'hidden');return;}
   if(b.dataset.ciSection){showSection(b.dataset.ciSection);return;}
+  if(b.dataset.ciDesignFilter){
+   designCategory=b.dataset.ciDesignFilter;
+   panel.querySelectorAll('[data-ci-design-filter]').forEach(filter=>filter.setAttribute('aria-pressed',String(filter===b)));
+   q('#ciDesignGrid').innerHTML=designCards();
+   return;
+  }
+  if(b.dataset.ciDesign){
+   b.disabled=true;
+   addDesignAsset(b.dataset.ciDesign).finally(()=>{b.disabled=false;});
+   return;
+  }
   if(b.dataset.ciAdd){add(b.dataset.ciAdd);return;}
   if(b.dataset.ciTemplate){add(b.dataset.ciTemplate.startsWith('herbal:')?b.dataset.ciTemplate:'template:'+b.dataset.ciTemplate);return;}
   if(b.dataset.ciBackground){background(b.dataset.ciBackground);return;}
@@ -116,9 +158,9 @@ export function initImageEditor(root,{getState,change,add,background,replaceImag
   if(a==='lock')change({locked:!c.locked});if(a==='rotate')change({rotation:((c.rotation||0)+90)%360});if(a==='flip')change({flipX:!c.flipX});if(a==='center')change({x:(1-c.w)/2,y:(1-c.h)/2});if(a==='contain'||a==='cover')change({fit:a});
  });
  root.addEventListener('change',e=>{if(root.dataset.mode!=='image')return;const el=e.target;if(el.dataset.ciProp){let value=el.type==='checkbox'?el.checked:el.type==='color'||el.tagName==='SELECT'?el.value:Number(el.value);if(el.dataset.ciProp==='fontSize')value=value*1280/getState().frame[0];change({[el.dataset.ciProp]:value});}else if(el.id==='ciText')change({text:el.value});else if(el.id==='ciBackgroundColor')background(el.value);});
- root.addEventListener('input',e=>{if(e.target.id==='ciSearch'){search=e.target.value;filterLibrary();}if(e.target.id==='ciZoom'){zoom=Number(e.target.value);resize();}});
+ root.addEventListener('input',e=>{if(e.target.id==='ciDesignSearch'){designSearch=e.target.value;q('#ciDesignGrid').innerHTML=designCards();}if(e.target.id==='ciSearch'){search=e.target.value;filterLibrary();}if(e.target.id==='ciZoom'){zoom=Number(e.target.value);resize();}});
  function resize(){if(getState().mode!=='image'){q('#csCanvas').style.width='';q('#csCanvas').style.height='';return;}const [w,h]=getState().frame,scale=Math.max(.05,Math.min((stage.clientWidth-64)/w,(stage.clientHeight-72)/h))*zoom/100;const canvas=q('#csCanvas');canvas.style.width=Math.round(w*scale)+'px';canvas.style.height=Math.round(h*scale)+'px';q('#ciZoomValue').value=zoom+'%';}
- function sync(){const st=getState(),image=st.mode==='image';if(lastMode!==st.mode){lastMode=st.mode;lastSelection='';zoom=100;q('#ciZoom').value=100;if(image)root.classList.remove('cs-library-collapsed');}if(!image){resize();return;}if(lastSelection!==st.current?.id){lastSelection=st.current?.id||'';if(st.current?.type==='text')section='text';}renderToolbar(st.current);renderPanel();resize();}
+ function sync(){const st=getState(),image=st.mode==='image';if(lastMode!==st.mode){lastMode=st.mode;lastSelection='';zoom=100;q('#ciZoom').value=100;if(image)root.classList.remove('cs-library-collapsed');}if(!image){resize();return;}if(lastSelection!==st.current?.id){lastSelection=st.current?.id||'';if(st.current?.type==='text'&&section!=='design')section='text';}renderToolbar(st.current);renderPanel();resize();}
  new ResizeObserver(resize).observe(stage);
- return {sync,resize,showLayers(){showSection('layers');},editText(){showSection('text');q('#ciText')?.focus();},reset(){search='';lastSelection='';section='uploads';zoom=100;root.classList.remove('ci-inspector-open');sync();}};
+ return {sync,resize,showLayers(){showSection('layers');},editText(){showSection('text');q('#ciText')?.focus();},reset(){search='';designCategory='all';designSearch='';lastSelection='';section='uploads';zoom=100;root.classList.remove('ci-inspector-open');sync();}};
 }
