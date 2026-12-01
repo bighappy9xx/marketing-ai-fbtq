@@ -24,4 +24,4 @@ export function drawStyledShape(ctx,c,w,h){
  else ctx.rect(-w/2,-h/2,w,h);
  ctx.fill();if(c.borderWidth>0){ctx.lineWidth=c.borderWidth;ctx.strokeStyle=c.borderColor||'#ffffff';ctx.stroke();}
 }
-export function imageFilter(c){return `brightness(${c.brightness??1}) contrast(${c.contrast??1}) grayscale(${c.grayscale??0}) blur(${c.blur||0}px)`;}
+export function imageFilter(c){return `brightness(${c.brightness??1}) contrast(${c.contrast??1}) saturate(${c.saturation??1}) hue-rotate(${c.hue??0}deg) grayscale(${c.grayscale??0}) sepia(${c.sepia??0}) invert(${c.invert??0}) blur(${c.blur||0}px)`;}

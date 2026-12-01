@@ -16,7 +16,7 @@ const staticFiles=[
   'icons.svg','favicon.svg','logo.svg','logo-light.svg','apple-touch-icon.png','messenger-app.webmanifest',
   'OPENAI_FIREBASE_SETUP.md','FIREBASE_AI_SETUP.md','FACEBOOK-CONNECT.md',
   'extension/README.md','extension/FBTQ-Ads-Clipper.zip',
-  'vendor/mediabunny/LICENSE','scripts/publish-global-directory.py'
+  'vendor/mediabunny/LICENSE','vendor/ag-psd/LICENSE','scripts/publish-global-directory.py'
 ];
 
 const privateKeyPatterns=[
@@ -55,7 +55,7 @@ function findModules(source){
 }
 function resolveModule(parent,ref){
   const file=path.posix.normalize(path.posix.join(path.posix.dirname(parent),ref));
-  if(!/^(?:[a-zA-Z0-9_-]+\.(?:js|mjs|css)|vendor\/mediabunny\/mediabunny-[\d.]+\.mjs)$/.test(file)){
+  if(!/^(?:[a-zA-Z0-9_-]+\.(?:js|mjs|css)|vendor\/mediabunny\/mediabunny-[\d.]+\.mjs|vendor\/ag-psd\/ag-psd-34\.2\.3\.js)$/.test(file)){
     throw Error('Tệp phụ thuộc ngoài phạm vi web: '+file);
   }
   return file;

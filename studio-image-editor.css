@@ -35,3 +35,20 @@ body.dark #page-creative-studio[data-mode=image]{--ci-ground:#1b2534}.dark .ci-l
 #page-creative-studio[data-mode=image] .ci-quick{position:absolute;top:8px;right:18px;margin:0}
 #page-creative-studio[data-mode=image] .cs-material-toggle{position:absolute;left:0;top:50%;margin:0}
 @media(min-width:651px){#page-creative-studio.cs-expanded[data-mode=image] .cs-workspace{grid-template-rows:minmax(400px,calc(100dvh - 150px)) 46px}}
+
+.ci-layer-list > div[data-ci-layer], .ci-layer-list > .ci-layer-group {
+ margin-inline-start: min(calc(var(--layer-depth, 0) * 11px), 85px);
+}
+.ci-layer-list > .ci-layer-group {background: var(--studio-panel, #ecf3ff);}
+.ci-layer-list > .ci-layer-drop {outline: 2px solid #4385f4; outline-offset: -2px;}
+.ci-layer-style {
+ min-width: 0; margin: 12px 0; padding: 8px 10px 10px;
+ border: 1px solid #819ac74d; border-radius: 8px;
+}
+.ci-layer-style legend {padding: 0 4px;}
+.ci-layer-style legend label {display: flex; align-items: center; gap: 6px; margin: 0;}
+.ci-layer-style input[type="checkbox"] {width: auto; margin: 0;}
+.ci-panel label > span:has(output) {display: flex; justify-content: space-between; align-items: baseline; gap: 8px;}
+#page-creative-studio.cs-transparent-image .cs-stage canvas {
+ background: repeating-conic-gradient(#e4ebf3 0% 25%, #fbfdff 0% 50%) 0 0 / 18px 18px;
+}
