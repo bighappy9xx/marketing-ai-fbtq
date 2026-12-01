@@ -714,6 +714,40 @@
     setTimeout(() => URL.revokeObjectURL(anchor.href), 1200);
     setStatus(`Đã tải ${rows.length} hàng chỉ số dạng JSON.`, 'success');
   }
+  const assistantScanButton=document.createElement('button');
+  assistantScanButton.type='button';
+  assistantScanButton.className='fbtq-button fbtq-full';
+  assistantScanButton.textContent='Quét cho Trợ lý';
+  assistantScanButton.hidden=true;
+  metricView.append(assistantScanButton);
+  let assistantId='', assistantScanning=false;
+  async function assistantScan(id){
+    if(billingPage()||assistantScanning||(assistantId===id&&!assistantScanButton.hidden))return;
+    assistantId=id;assistantScanning=true;
+    panel.hidden=false;
+    root.querySelector('#fbtq-helper-toggle').setAttribute('aria-expanded','true');
+    assistantScanButton.hidden=false;
+    assistantScanButton.disabled=true;
+    try{
+      const rows=await collectMetrics();
+      const result=await chrome.runtime.sendMessage({type:'FBTQ_ASSISTANT_META_RESULT',id,campaigns:rows});
+      if(!result?.ok)throw Error(result?.error||'Yêu cầu đã hết hạn. Hãy gửi lại lệnh trên website.');
+      if(result.delivered){
+        assistantScanButton.hidden=true;
+        setStatus('Đã chuyển số liệu sang bản nháp báo cáo trên website.','success');
+      }else setStatus('Chọn các chiến dịch cần báo cáo rồi bấm Quét cho Trợ lý.','info');
+    }catch(error){
+      assistantScanButton.hidden=true;
+      setStatus(error.message,'error');
+    }finally{assistantScanning=false;assistantScanButton.disabled=false;}
+  }
+  assistantScanButton.onclick=()=>{const id=assistantId;assistantId='';void assistantScan(id);};
+  chrome.runtime.onMessage?.addListener(message=>{
+    if(message?.type==='FBTQ_ASSISTANT_SCAN'&&message.id)void assistantScan(message.id);
+  });
+  if(chrome.runtime.onMessage)chrome.runtime.sendMessage({type:'FBTQ_ASSISTANT_META_READY'}).then(result=>{
+    if(result?.id)void assistantScan(result.id);
+  }).catch(()=>{});
   root.querySelector('#fbtq-helper-toggle').addEventListener('click', () => {
     panel.hidden = !panel.hidden; root.querySelector('#fbtq-helper-toggle').setAttribute('aria-expanded', String(!panel.hidden)); if (!panel.hidden) setMode();
   });

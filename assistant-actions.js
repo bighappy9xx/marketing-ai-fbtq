@@ -38,3 +38,30 @@ export function assistantErrorMessage(error){
  if(/internal|unavailable|deadline-exceeded/.test(code)||/^internal(?:\s*\[\d+\])?$/i.test(String(error?.message||'')))return 'Mô hình AI hiện chưa phản hồi. Hãy thử lại hoặc kiểm tra cấu hình mô hình. Các lệnh nghiệp vụ như “Làm đơn nghỉ” được xử lý trực tiếp, không cần gọi AI.';
  return error?.message||'Không thực hiện được. Hãy thử lại hoặc kiểm tra kết nối.';
 }
+
+export function assistantOperation(text, collectingLeave = false) {
+ const q = normalizeActionText(text);
+ if (/^(cach|huong dan|lam sao|xem|tra cuu|lich su|thong ke|kiem tra|phe duyet|tu choi)\b/.test(q)) return '';
+ if (/\b(quet|lay|dong bo|tu dong|tu dong hoa)\b.*\b(meta|ads manager|bao cao|extension)\b|\bbao cao\b.*\b(meta|extension|ads manager|tu dong)\b/.test(q) || /^(?:hay |giup toi )?(?:tao|lap|lam) bao cao hang ngay\b/.test(q)) return 'meta-report';
+ if (/\b(xin nghi|nghi phep|don nghi)\b/.test(q) && /\b(xin nghi|muon|can|tao|lam|lap|gui|viet|soan)\b/.test(q) && !/\b(cua ai|bao nhieu|trang thai|da duyet|cho duyet)\b/.test(q)) return 'leave';
+ return collectingLeave ? 'leave' : '';
+}
+
+export function leaveDraftFromModel(raw) {
+ const clean = String(raw||'').trim().replace(/^```(?:json)?\s*|\s*```$/gi,'');
+ let value;
+ try { value=JSON.parse(clean); } catch { throw Error('AI chưa đọc được thông tin đơn. Hãy nhập ngày, buổi nghỉ và lý do.'); }
+ if (!value || typeof value!=='object' || Array.isArray(value)) throw Error('AI chưa đọc được thông tin đơn.');
+ const date=typeof value.date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(value.date)?value.date:'';
+ const valid=date&&Number.isFinite(Date.parse(date))&&new Date(date+'T00:00:00Z').toISOString().slice(0,10)===date;
+ const session=['morning','afternoon','full'].includes(value.session)?value.session:'';
+ const description=typeof value.description==='string'?value.description.trim().slice(0,2000):'';
+ return {date:valid?date:'',session,description:description.length>=5?description:''};
+}
+
+export function leaveModelQuestion(today, inputs) {
+ return 'Bạn đang trích xuất bản nháp đơn nghỉ cho chính người đang đăng nhập. Ngày hiện tại tại Việt Nam là '+today+
+  '. Trả về đúng một JSON có ba trường date, session, description. date phải YYYY-MM-DD, chỉ một ngày; nếu yêu cầu nhiều ngày hoặc không rõ thì để trống. '+
+  'session là morning, afternoon hoặc full, chỉ điền nếu người dùng nói rõ. description giữ nguyên lý do người dùng đã cung cấp. '+
+  'Thông tin thiếu để chuỗi rỗng. Chỉ dùng dữ liệu người dùng dưới đây, lấy chỉnh sửa mới nhất. Không suy đoán và không thực hiện thao tác.\n'+JSON.stringify(inputs);
+}

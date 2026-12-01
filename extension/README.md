@@ -102,3 +102,8 @@ Tệp 2.8.4 cung cấp hàng tiêu đề semantic nhưng không có ô dữ li�
 - Tự cuộn ngang vùng bảng để đọc các ô Meta chỉ dựng khi xuất hiện trên màn hình, sau đó khôi phục vị trí cũ. Trong lúc quét, tránh bấm/chọn/cuộn bảng Meta; extension sẽ dừng nếu phát hiện thao tác để không ghép nhầm dữ liệu.
 - Giữ nguyên tên/dòng đã chọn; chỉ ghép thêm giá trị theo cột chính xác. Dữ liệu không có vẫn để trống, không thay bằng 0 hay lấy Tần suất/Người tiếp cận làm giá hoặc chi tiêu.
 - Bấm Reload extension trong chrome://extensions, sau đó tải lại cả tab Meta và website FBTQ. Đối chiếu bảng xem trước trước khi bấm Điền Báo cáo hàng ngày.
+
+
+## Quét dữ liệu cho Trợ lý AI
+
+Cập nhật Meta Helper, tải lại website và Meta Ads Manager. Trong Trợ lý, nhập “Quét Meta để tạo báo cáo hàng ngày”. Tiện ích mở Ads Manager và quét các dòng đã chọn trong tab Chiến dịch. Nếu chưa chọn, hãy tích các chiến dịch và bấm **Quét cho Trợ lý**. Tiện ích quay về đúng tab website để mở bản nháp. Kiểm tra kỳ báo cáo, số liệu và xác nhận lưu trên website.

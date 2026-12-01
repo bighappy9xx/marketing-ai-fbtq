@@ -1,3 +1,4 @@
+import {assistantOperation,leaveDraftFromModel,leaveModelQuestion} from './assistant-actions.js?v=20261201-tools';
 import {createStudioCloud} from './studio-cloud.js?v=20261201-firebase';
 import {initMessengerPush} from './messenger-push-ui.js?v=20261119-desktop-banners';
 import {initWorkspaceAppearance} from './workspace-appearance.js?v=20261121-enterprise';
@@ -23,7 +24,7 @@ import { vnToday, compareDailyReports, createAssistantHistory, initActionApprova
 import { initOverviewHub } from './overview-hub.js?v=20261125-overview';
 import { initDailyAnnouncements } from './daily-announcements.js?v=20261125-desktop';
 import { readDailyCsv } from './daily-csv.js?v=20261108-assistant-import';
-import { initWorkflows } from './workflows-ui.js?v=20261119-sidebar-pending-badges';
+import { initWorkflows } from './workflows-ui.js?v=20261201-tools';
 const $ = (s, root=document) => root.querySelector(s);
 const $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -66,7 +67,7 @@ let workflows=null;
 let speechObjectUrl=null,speechController=null;
 let geminiFallbackUsed=false;
 let fbtqAssistantBusy=false;
-let fbtqPendingConfirmation=null;
+let fbtqPendingConfirmation=null, assistantLeave=null, assistantMetaJob=null;
 let assistantHistory=null,actionApproval=null;
 const storeKey=()=>`${STORE}_${state.user?.uid||'guest'}`;
 const saveLocal=()=>localStorage.setItem(storeKey(),JSON.stringify({tasks:state.tasks,drafts:state.drafts,banned:state.banned,invoices:state.invoices,dailyReports:state.dailyReports,photoData:state.user?.photoData||'',theme:document.body.classList.contains('dark')?'dark':'light'}));
@@ -238,12 +239,12 @@ function fbtqLocalOperationalReply(question){
   if(/cong viec/.test(q)){const rows=state.tasks||[];return`CÔNG VIỆC (${rows.length} hồ sơ trong phạm vi được xem):\n`+(rows.filter(row=>includeHistory||row.status!=='done').slice(0,15).map(row=>`• ${row.title||'Công việc'} · ${row.assignee||'Chưa giao'} · ${row.status} · hạn ${fbtqAssistantDateLabel(row.due)} · mã …${String(row.id||'').slice(-8)}`).join('\n')||'Không có công việc khớp trạng thái trong dữ liệu đã tải.')}
   return null;
 }
-async function generateFbtqAssistantReply(question){
+async function generateFbtqAssistantReply(question,{extract=false}={}){
   const list=$('#fbtqAssistantMessages')||$('#assistantMessages');
-  const history=[...(list?.querySelectorAll('.assistant-message')||[])].slice(-10).map(el=>({role:el.classList.contains('assistant-message--user')?'user':'assistant',text:el.querySelector('.assistant-message-body p')?.textContent||''})).filter(m=>m.text&&!m.text.includes('Đang xử lý câu lệnh')).slice(-8);
+  const history=extract?[]:[...(list?.querySelectorAll('.assistant-message')||[])].slice(-10).map(el=>({role:el.classList.contains('assistant-message--user')?'user':'assistant',text:el.querySelector('.assistant-message-body p')?.textContent||''})).filter(m=>m.text&&!m.text.includes('Đang xử lý câu lệnh')).slice(-8);
   if(history.at(-1)?.role==='user'&&history.at(-1)?.text===question)history.pop();
-  if((localStorage.getItem('fbtq_assistant_provider_v2')||$('#defaultModel').value)==='openai'){const result=await callFunction('askAssistantOpenai',{question,context:fbtqAssistantContext(),history:history.slice(-4)});return result.content;}
-  return generateFirebaseAssistant({question,context:fbtqAssistantContext(),history,getFirebase:requireFirebaseAI,getUserId:()=>state.user?.uid||null});
+  if((localStorage.getItem('fbtq_assistant_provider_v2')||$('#defaultModel').value)==='openai'){const result=await callFunction('askAssistantOpenai',{question,context:extract?{}:fbtqAssistantContext(),history:history.slice(-4)});return result.content;}
+  return generateFirebaseAssistant({question,context:extract?{}:fbtqAssistantContext(),history,getFirebase:requireFirebaseAI,getUserId:()=>state.user?.uid||null});
 }
 function appendFbtqAssistantMessage(role,text,actions=[],list=$('#assistantMessages'),persist=true){
   if(!list)return null;
@@ -323,6 +324,34 @@ async function processFbtqAssistantCommand(raw,{floating=false}={}){
   try{
     append('user',command);fbtqPendingConfirmation=null;if(send)send.disabled=true;if(input)input.disabled=true;pending=append('assistant','Đang xử lý câu lệnh…');
     const normalized=normalizeFbtqAssistantText(command),createMatch=command.match(/^(?:tạo nội dung|viết nội dung|soạn nội dung|viết bài|soạn bài)\s*[:：-]?\s*/i),taskMatch=command.match(/^(?:giao việc|tạo công việc|giao công việc)\s*[:：-]?\s*/i),openMatch=normalized.match(/^(?:mo|di toi|vao|chuyen den|xem)\s+(.+)$/);
+    const actor=state.user?.uid;
+    if(normalized==='huy'||normalized==='huy don'){
+      assistantLeave=null;finish('Đã hủy bản nháp.');return;
+    }
+    const operation=assistantOperation(command,assistantLeave?.uid===actor);
+    if(operation==='leave'){
+      if(!actor||!state.firebase){finish('Đăng nhập Firebase để soạn đơn nghỉ.');return;}
+      const inputs=[...(assistantLeave?.uid===actor?assistantLeave.inputs:[]),command.slice(0,800)].slice(-4);
+      assistantLeave={uid:actor,inputs};
+      const draft=leaveDraftFromModel(await generateFbtqAssistantReply(leaveModelQuestion(vnToday(),inputs),{extract:true}));
+      if(state.user?.uid!==actor){pending?.remove();return;}
+      const missing=[!draft.date&&'ngày nghỉ',!draft.session&&'buổi nghỉ (sáng, chiều hoặc cả ngày)',!draft.description&&'lý do'].filter(Boolean);
+      if(missing.length){finish('Bạn cho mình thêm '+missing.join(', ')+'. Ví dụ: “Ngày mai, buổi sáng, vì có việc gia đình”.');return;}
+      assistantLeave=null;
+      const nonce=crypto.randomUUID();
+      const payload={nonce,actorUid:actor,issuedAt:Date.now(),actionType:'create-leave',draft};
+      fbtqPendingConfirmation=payload;
+      const session={morning:'Buổi sáng',afternoon:'Buổi chiều',full:'Cả ngày'}[draft.session];
+      finish(`Đơn xin nghỉ của bạn\n• Ngày: ${fbtqAssistantDateLabel(draft.date)}\n• Buổi nghỉ: ${session}\n• Lý do: ${draft.description}\n\nBạn có muốn gửi đơn để quản lý phê duyệt?`,[{label:'Xác nhận gửi đơn',workflowDecision:{nonce}},{label:'Hủy đơn',workflowCancel:nonce}]);return;
+    }
+    if(operation==='meta-report'){
+      assistantLeave=null;
+      if(!actor||!state.firebase){finish('Đăng nhập Firebase để lập báo cáo Meta.');return;}
+      if(assistantMetaJob){finish('Meta Helper đang xử lý yêu cầu trước.');return;}
+      startAssistantMetaReport(actor);
+      finish('Đang mở Meta Ads Manager để quét các chiến dịch đã chọn. Nếu chưa chọn dòng, hãy chọn rồi bấm “Quét cho Trợ lý” trên Meta. Website sẽ mở báo cáo để bạn kiểm tra và lưu.');return;
+    }
+    if(operation!=='leave')assistantLeave=null;
     if(/^(huong dan|tro ly co the lam gi|ban co the lam gi|lenh nao|cach dung tro ly)/.test(normalized)){finish('Mình có thể tra cứu báo cáo/quảng cáo, đơn từ, tạm ứng, hóa đơn, nội dung kiểm duyệt và công việc trong phạm vi quyền; mở các mục trong hệ thống; tạo bản nháp Gemini; mở biểu mẫu tạo đơn, tạm ứng, báo cáo, hóa đơn, bài viết; quản lý được giao việc và sửa hạn. Mình có thể cập nhật trạng thái công việc sau khi bạn xác nhận. Giám đốc có thể mở biểu mẫu mời thành viên và đổi quyền. Phê duyệt/từ chối cần nêu mã hoặc thông tin nhận diện, xem lại chi tiết rồi bấm xác nhận.');return}
     if(/(?:nhap|upload|up file|tai file|chuyen).*(?:csv|json|so lieu chien dich|chi so chien dich)/.test(normalized)){
       openAssistantImport('metrics');finish('Đã mở form nhập số liệu chiến dịch tại Trợ lý. Bấm Up file CSV / JSON để chọn tệp, kiểm tra số liệu rồi lưu báo cáo.');return;
@@ -374,7 +403,7 @@ async function generateGeminiSpeech(text,voice){
   return synthesizeGeminiSpeech({call:callFunction,text,voice,model:$('#speechModel').value,signal:speechController?.signal});
 }
 function clearSpeechSession(){speechController?.abort();speechController=null;$('#synthesizeSpeech').disabled=false;$('#synthesizeSpeech').textContent='🔊 Tạo giọng đọc';if(speechObjectUrl)URL.revokeObjectURL(speechObjectUrl);speechObjectUrl=null;$('#speechAudio').pause();$('#speechAudio').removeAttribute('src');$('#downloadSpeech').removeAttribute('href');$('#speechResult').classList.add('hidden');$('#speechProgress').classList.add('hidden');$('#speechEmptyState').classList.remove('hidden');$('#speechError').classList.add('hidden');$('#speechText').value='';updateSpeechCount();}
-function signOutToAuth(){window.fbtqDesktop?.closeWorkProfiles?.();desktopConversation=null;dailyAnnouncements.stop();void messengerPush.disable().catch(()=>{});if($('#modalRoot [data-personal-scripts]'))closeModal();messengerImages?.reset();state.pendingChatMessages=[];state.chatHistoryRequest=null;state.chatSending=new Set();state.chatSuggestionKey='';state.inboxLoadError=state.messageLoadError='';chatbotWorkspace.reset();clearSpeechSession();state.openaiBackendUrl=null;geminiContentReview?.clear();contentReviewAI?.clear();reviewBridge?.clear();$('#contentReviewForm')?.reset();assistantHistory?.stop();actionApproval?.cancel();fbtqPendingConfirmation=null;overviewHub?.stop();overviewHubContext={};workflows.stop();for(const key of ['inboxUnsubscribe','messageUnsubscribe','invoiceUnsubscribe','reviewUnsubscribe','workAwardUnsubscribe'])if(state[key]){state[key]();state[key]=null}state.user=null;messengerPush.refresh();appearance.useAccount(null);state.role='employee';syncSystemSettings();state.usersLoadError='';state.usersLoaded=false;for(const key of ['metrics','tasks','drafts','scripts','banned','reviews','templates','requests','invoices','dailyReports','revenueEntries','leaderboardRows','workAwardRows','inboxThreads','messages','members','users','pages'])state[key]=[];state.activeThread=null;state.contentReviewPrefill=null;$('#app').classList.add('hidden');$('#authScreen').classList.remove('hidden')}
+function signOutToAuth(){assistantLeave=null;finishAssistantMetaJob();window.fbtqDesktop?.closeWorkProfiles?.();desktopConversation=null;dailyAnnouncements.stop();void messengerPush.disable().catch(()=>{});if($('#modalRoot [data-personal-scripts]'))closeModal();messengerImages?.reset();state.pendingChatMessages=[];state.chatHistoryRequest=null;state.chatSending=new Set();state.chatSuggestionKey='';state.inboxLoadError=state.messageLoadError='';chatbotWorkspace.reset();clearSpeechSession();state.openaiBackendUrl=null;geminiContentReview?.clear();contentReviewAI?.clear();reviewBridge?.clear();$('#contentReviewForm')?.reset();assistantHistory?.stop();actionApproval?.cancel();fbtqPendingConfirmation=null;overviewHub?.stop();overviewHubContext={};workflows.stop();for(const key of ['inboxUnsubscribe','messageUnsubscribe','invoiceUnsubscribe','reviewUnsubscribe','workAwardUnsubscribe'])if(state[key]){state[key]();state[key]=null}state.user=null;messengerPush.refresh();appearance.useAccount(null);state.role='employee';syncSystemSettings();state.usersLoadError='';state.usersLoaded=false;for(const key of ['metrics','tasks','drafts','scripts','banned','reviews','templates','requests','invoices','dailyReports','revenueEntries','leaderboardRows','workAwardRows','inboxThreads','messages','members','users','pages'])state[key]=[];state.activeThread=null;state.contentReviewPrefill=null;$('#app').classList.add('hidden');$('#authScreen').classList.remove('hidden')}
 function enterApp(){
   dailyAnnouncements.start();
   appearance.useAccount(state.user?.uid,loadLocalForUser());
@@ -517,7 +546,7 @@ $('#fbtqAssistantForm')?.addEventListener('submit',event=>{event.preventDefault(
 $('#fbtqAssistantInput')?.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();$('#fbtqAssistantForm').requestSubmit()}});
 $$('[data-fbtq-float-command]').forEach(button=>button.addEventListener('click',()=>{const input=$('#fbtqAssistantInput');input.value=button.dataset.fbtqFloatCommand||'';$('#fbtqAssistantForm').requestSubmit()}));
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!$('#fbtqAssistantWindow')?.hidden)setFbtqAssistantWindow(false)});
-async function handleFbtqAssistantMessageAction(event){const confirmButton=event.target.closest('[data-assistant-workflow-confirm]');if(confirmButton){confirmButton.disabled=true;const requested=JSON.parse(confirmButton.dataset.assistantWorkflowConfirm||'{}'),payload=fbtqPendingConfirmation||{};if(!fbtqPendingConfirmation||requested.nonce!==payload.nonce||payload.actorUid!==state.user?.uid||Date.now()-payload.issuedAt>300000){appendFbtqAssistantMessage('assistant','Xác nhận này đã hết hiệu lực. Hãy kiểm tra lại danh sách và gửi lệnh mới.',[],event.currentTarget);return}fbtqPendingConfirmation=null;try{let result;if(payload.actionType==='workflow')result=await workflows.assistantReview(payload.kind,payload.id,payload.decision,payload.note);else if(payload.actionType==='invoice'){const ok=await updateInvoiceStatus(payload.id,payload.decision==='approve'?'approved':'rejected',payload.note);if(!ok)throw new Error('Không cập nhật được hóa đơn. Hãy kiểm tra quyền và trạng thái hiện tại.');result={title:'Hóa đơn',status:payload.decision==='approve'?'approved':'rejected'}}else if(payload.actionType==='content-review')result=await applyFbtqContentReview(payload.id,payload.decision,payload.note);else if(payload.actionType==='task-status'){const task=state.tasks.find(item=>item.id===payload.id);if(!task)throw new Error('Không tìm thấy công việc. Hãy tải lại danh sách.');if(!isManager()&&task.assigneeUid!==state.user?.uid&&task.assignee!==state.user?.name)throw new Error('Bạn không còn quyền cập nhật công việc này.');const now=new Date().toISOString(),updated={...task,status:payload.status,completedAt:payload.status==='done'?now:null,updatedAt:now};await saveRecord('tasks',updated,updated.id);state.tasks=state.tasks.map(item=>item.id===updated.id?updated:item);saveLocal();renderTasks($('[data-task-filter].selected')?.dataset.taskFilter||'all');result={id:updated.id,title:updated.title,status:updated.status}}else throw new Error('Loại xác nhận không được hỗ trợ.');fbtqPendingConfirmation=null;const status=result.status==='pending'?'Đã duyệt bước '+(result.stageName||'đầu tiên')+'; hồ sơ vẫn chờ cấp duyệt tiếp theo.':result.status==='revision_requested'?'Đã gửi lại bài viết để chỉnh sửa.':result.status==='rejected'?'Đã ghi nhận từ chối.':payload.actionType==='task-status'?'Đã cập nhật trạng thái công việc.':'Đã ghi nhận phê duyệt.';appendFbtqAssistantMessage('assistant',`${status} Hồ sơ: ${result.title||'Hồ sơ'} · mã …${String(result.id||payload.id).slice(-8)}.`,[],event.currentTarget)}catch(error){confirmButton.disabled=false;appendFbtqAssistantMessage('assistant',error?.message||'Không thể hoàn tất thao tác. Hãy tải lại danh sách.',[],event.currentTarget)}return}const cancelButton=event.target.closest('[data-assistant-workflow-cancel]');if(cancelButton){if(fbtqPendingConfirmation?.nonce===cancelButton.dataset.assistantWorkflowCancel){fbtqPendingConfirmation=null;cancelButton.disabled=true;appendFbtqAssistantMessage('assistant','Đã hủy. Hồ sơ chưa bị thay đổi.',[],event.currentTarget)}return}const copy=event.target.closest('[data-assistant-copy]');if(copy){try{await navigator.clipboard.writeText(copy.dataset.assistantCopy||'');showToast('Đã sao chép nội dung.')}catch{showToast('Không thể sao chép. Hãy chọn và sao chép nội dung thủ công.','error')}return}const navigateAction=event.target.closest('[data-assistant-navigate]');if(navigateAction){setFbtqAssistantWindow(false);navigate(navigateAction.dataset.assistantNavigate);return}const openStudio=event.target.closest('[data-assistant-open-studio]');if(openStudio){setFbtqAssistantWindow(false);navigate('content');const prompt=$('#contentPrompt');if(prompt){prompt.value=openStudio.dataset.assistantPrompt||'';prompt.focus()}}}
+async function handleFbtqAssistantMessageAction(event){const confirmButton=event.target.closest('[data-assistant-workflow-confirm]');if(confirmButton){confirmButton.disabled=true;const requested=JSON.parse(confirmButton.dataset.assistantWorkflowConfirm||'{}'),payload=fbtqPendingConfirmation||{};if(!fbtqPendingConfirmation||requested.nonce!==payload.nonce||payload.actorUid!==state.user?.uid||Date.now()-payload.issuedAt>300000){appendFbtqAssistantMessage('assistant','Xác nhận này đã hết hiệu lực. Hãy kiểm tra lại danh sách và gửi lệnh mới.',[],event.currentTarget);return}fbtqPendingConfirmation=null;try{let result;if(payload.actionType==='workflow')result=await workflows.assistantReview(payload.kind,payload.id,payload.decision,payload.note);else if(payload.actionType==='create-leave'){result=await workflows.assistantCreateLeave(payload.draft,payload.nonce);appendFbtqAssistantMessage('assistant','Đã gửi đơn xin nghỉ, đang chờ phê duyệt. Mã …'+result.id.slice(-8)+'.',[{label:'Xem đơn từ',page:'requests'}],event.currentTarget);return;}else if(payload.actionType==='invoice'){const ok=await updateInvoiceStatus(payload.id,payload.decision==='approve'?'approved':'rejected',payload.note);if(!ok)throw new Error('Không cập nhật được hóa đơn. Hãy kiểm tra quyền và trạng thái hiện tại.');result={title:'Hóa đơn',status:payload.decision==='approve'?'approved':'rejected'}}else if(payload.actionType==='content-review')result=await applyFbtqContentReview(payload.id,payload.decision,payload.note);else if(payload.actionType==='task-status'){const task=state.tasks.find(item=>item.id===payload.id);if(!task)throw new Error('Không tìm thấy công việc. Hãy tải lại danh sách.');if(!isManager()&&task.assigneeUid!==state.user?.uid&&task.assignee!==state.user?.name)throw new Error('Bạn không còn quyền cập nhật công việc này.');const now=new Date().toISOString(),updated={...task,status:payload.status,completedAt:payload.status==='done'?now:null,updatedAt:now};await saveRecord('tasks',updated,updated.id);state.tasks=state.tasks.map(item=>item.id===updated.id?updated:item);saveLocal();renderTasks($('[data-task-filter].selected')?.dataset.taskFilter||'all');result={id:updated.id,title:updated.title,status:updated.status}}else throw new Error('Loại xác nhận không được hỗ trợ.');fbtqPendingConfirmation=null;const status=result.status==='pending'?'Đã duyệt bước '+(result.stageName||'đầu tiên')+'; hồ sơ vẫn chờ cấp duyệt tiếp theo.':result.status==='revision_requested'?'Đã gửi lại bài viết để chỉnh sửa.':result.status==='rejected'?'Đã ghi nhận từ chối.':payload.actionType==='task-status'?'Đã cập nhật trạng thái công việc.':'Đã ghi nhận phê duyệt.';appendFbtqAssistantMessage('assistant',`${status} Hồ sơ: ${result.title||'Hồ sơ'} · mã …${String(result.id||payload.id).slice(-8)}.`,[],event.currentTarget)}catch(error){if(payload.actionType==='create-leave'&&!fbtqPendingConfirmation&&payload.actorUid===state.user?.uid&&Date.now()-payload.issuedAt<300000)fbtqPendingConfirmation=payload;confirmButton.disabled=false;appendFbtqAssistantMessage('assistant',error?.message||'Không thể hoàn tất thao tác. Hãy tải lại danh sách.',[],event.currentTarget)}return}const cancelButton=event.target.closest('[data-assistant-workflow-cancel]');if(cancelButton){if(fbtqPendingConfirmation?.nonce===cancelButton.dataset.assistantWorkflowCancel){fbtqPendingConfirmation=null;cancelButton.disabled=true;appendFbtqAssistantMessage('assistant','Đã hủy. Hồ sơ chưa bị thay đổi.',[],event.currentTarget)}return}const copy=event.target.closest('[data-assistant-copy]');if(copy){try{await navigator.clipboard.writeText(copy.dataset.assistantCopy||'');showToast('Đã sao chép nội dung.')}catch{showToast('Không thể sao chép. Hãy chọn và sao chép nội dung thủ công.','error')}return}const navigateAction=event.target.closest('[data-assistant-navigate]');if(navigateAction){setFbtqAssistantWindow(false);navigate(navigateAction.dataset.assistantNavigate);return}const openStudio=event.target.closest('[data-assistant-open-studio]');if(openStudio){setFbtqAssistantWindow(false);navigate('content');const prompt=$('#contentPrompt');if(prompt){prompt.value=openStudio.dataset.assistantPrompt||'';prompt.focus()}}}
 $('#assistantMessages')?.addEventListener('click',handleFbtqAssistantMessageAction);
 $('#fbtqAssistantMessages')?.addEventListener('click',handleFbtqAssistantMessageAction);
 $$('[data-goto]').forEach(el=>el.addEventListener('click',()=>navigate(el.dataset.goto)));
@@ -792,19 +821,62 @@ function openWorkspaceDeepLink(){
 window.addEventListener('hashchange',openWorkspaceDeepLink);
 $$('[data-assistant-import]').forEach(button=>button.addEventListener('click',()=>openAssistantImport(button.dataset.assistantImport,{chooseFile:button.dataset.assistantImport!=='report'})));
 
+function finishAssistantMetaJob(){
+  if(assistantMetaJob)clearTimeout(assistantMetaJob.timer);
+  assistantMetaJob=null;
+}
+function startAssistantMetaReport(uid){
+  const id=crypto.randomUUID();
+  const timer=setTimeout(()=>{
+    if(assistantMetaJob?.id!==id)return;
+    const installed=assistantMetaJob.acknowledged;
+    finishAssistantMetaJob();
+    appendFbtqAssistantMessage('assistant',installed?'Yêu cầu quét Meta đã hết hạn. Hãy thử lại với tab Chiến dịch đang mở.':'Chưa nhận được phản hồi của Meta Helper. Cài hoặc cập nhật tiện ích Chrome rồi tải lại website.');
+  },4500);
+  assistantMetaJob={id,uid,timer};
+  window.postMessage({type:'FBTQ_ASSISTANT_META_START',id},location.origin);
+}
+window.addEventListener('message',event=>{
+  if(event.source!==window||event.origin!==location.origin)return;
+  const data=event.data,job=assistantMetaJob;
+  if(data?.type!=='FBTQ_ASSISTANT_META_STATUS'||!job||job.id!==data.id||job.uid!==state.user?.uid)return;
+  clearTimeout(job.timer);
+  if(data.status==='started'||data.status==='selection'){
+    job.acknowledged=true;
+    job.timer=setTimeout(()=>{
+      if(assistantMetaJob!==job)return;
+      finishAssistantMetaJob();
+      appendFbtqAssistantMessage('assistant','Yêu cầu quét Meta đã hết hạn. Gửi lệnh mới để thử lại.');
+    },10*60*1000);
+    return;
+  }
+  finishAssistantMetaJob();
+  if(data.status==='error')appendFbtqAssistantMessage('assistant',String(data.error||'Không quét được dữ liệu Meta.').slice(0,300));
+});
 async function receiveExtensionImport(payload){
   if(!state.user||!state.firebase)throw new Error('Hãy đăng nhập website và kết nối Firebase trước khi chuyển dữ liệu.');
   if(payload?.kind==='metrics'){
     if(!Array.isArray(payload.campaigns)||!payload.campaigns.length)throw new Error('Extension không gửi được dòng chiến dịch nào.');
     const validIsoDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(String(value||''));
-    const capturedDate=new Date(),todayKey=capturedDate.getFullYear()+'-'+String(capturedDate.getMonth()+1).padStart(2,'0')+'-'+String(capturedDate.getDate()).padStart(2,'0');
+    const todayKey=vnToday();
     const reportStart=validIsoDate(payload.reportStart)?payload.reportStart:'',reportEnd=validIsoDate(payload.reportEnd)?payload.reportEnd:'';
     const payloadReportAt=validIsoDate(payload.reportAt)?payload.reportAt:reportEnd||todayKey;
+    if(payload.assistantId&&(payload.campaigns.length>500||payload.campaigns.some(row=>!row||typeof row!=='object'||!String(row.name||row.campaign||'').trim())))throw Error('Dữ liệu quét Meta không hợp lệ hoặc vượt 500 chiến dịch.');
     const campaigns=payload.campaigns.map(item=>{
       const itemStart=validIsoDate(item.reportStart)?item.reportStart:reportStart;
       const itemEnd=validIsoDate(item.reportEnd)?item.reportEnd:reportEnd;
       return{...item,reportStart:itemStart,reportEnd:itemEnd,reportAt:itemEnd||(validIsoDate(item.reportAt)?item.reportAt:payloadReportAt)};
     });
+    if(payload.assistantId){
+      const job=assistantMetaJob;
+      if(job?.id!==payload.assistantId||job.uid!==state.user.uid)throw Error('Yêu cầu quét không còn hiệu lực. Hãy gửi lệnh mới.');
+      const byId=new Map(assignMetricIds(campaigns.map(row=>formatMetric({...row,id:row.campaignId||row.id||'',sourceKey:'',baseKey:''}))).map(row=>[row.id,row]));
+      setFbtqAssistantWindow(false);navigate('analytics');
+      openDailyReportForm({freshMetrics:true,metrics:[...byId.values()]});
+      finishAssistantMetaJob();
+      appendFbtqAssistantMessage('assistant','Đã điền '+byId.size+' chiến dịch vào bản nháp báo cáo. Hãy kiểm tra ngày, số liệu và bấm Lưu báo cáo để xác nhận.');
+      return;
+    }
     setFbtqAssistantWindow(false);navigate('analytics');const importedMetrics=await importCampaignData({source:'Marketing Ai FBTQ Meta Helper',campaigns});openDailyReportForm({freshMetrics:true,metrics:importedMetrics});showToast('Đã điền '+importedMetrics.length+' chiến dịch vào báo cáo hàng ngày. Kiểm tra rồi bấm Lưu báo cáo.');return;
   }
   if(payload?.kind==='invoice-pdf'){

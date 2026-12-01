@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Marketing Ai FBTQ · Meta Helper",
-  "version": "2.9.2",
+  "version": "2.10.0",
   "description": "Quét chiến dịch Meta đã chọn và chuyển chỉ số/PDF biên lai vào Marketing Ai FBTQ.",
   "permissions": [
     "clipboardWrite",
@@ -15,7 +15,9 @@
     "https://bighappy9xx.github.io/marketing-ai-fbtq/*",
     "https://*.facebook.com/*",
     "https://*.fbcdn.net/*",
-    "https://*.fbsbx.com/*"
+    "https://*.fbsbx.com/*",
+    "https://mediafbtq-6e1bb.web.app/*",
+    "https://mediafbtq-6e1bb.firebaseapp.com/*"
   ],
   "background": {
     "service_worker": "background.js"
@@ -37,7 +39,9 @@
     },
     {
       "matches": [
-        "https://bighappy9xx.github.io/marketing-ai-fbtq/*"
+        "https://bighappy9xx.github.io/marketing-ai-fbtq/*",
+        "https://mediafbtq-6e1bb.web.app/*",
+        "https://mediafbtq-6e1bb.firebaseapp.com/*"
       ],
       "js": [
         "website-bridge.js"

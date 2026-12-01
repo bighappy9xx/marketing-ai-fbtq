@@ -326,5 +326,5 @@ export function initWorkflows(api) {
     }
   }
   buildPages();render('advance');render('request');
-  return {start,stop,render,notifications,pendingCounts,openAssistantFunding:id=>{const row=records.advance.find(r=>r.id===id);if(!row||row.status!=='approved'||state.role!=='accountant'||row.createdBy===state.user?.uid)throw new Error('Không có quyền cấp tiền cho hồ sơ này.');disburse(row);},assistantData:()=>({requests:assistantRows('request'),advances:assistantRows('advance'),loading:{...loading},errors:{...errors},warnings:{...warnings}}),assistantReview};
+  return {start,stop,render,assistantCreateLeave:(draft,clientRequestId)=>createWorkflowDirect({kind:'request',type:'leave',date:draft.date,description:draft.description,sessions:draft.session==='full'?['morning','afternoon']:[draft.session],clientRequestId}),notifications,pendingCounts,openAssistantFunding:id=>{const row=records.advance.find(r=>r.id===id);if(!row||row.status!=='approved'||state.role!=='accountant'||row.createdBy===state.user?.uid)throw new Error('Không có quyền cấp tiền cho hồ sơ này.');disburse(row);},assistantData:()=>({requests:assistantRows('request'),advances:assistantRows('advance'),loading:{...loading},errors:{...errors},warnings:{...warnings}}),assistantReview};
 }
